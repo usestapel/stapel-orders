@@ -1,5 +1,37 @@
 # Changelog
 
+## [0.3.0] - 2026-12-16
+
+Line images are claimed. **Breaking for deployments** (floors, backfill); the
+API is unchanged (`docs/schema.json` has no diff).
+
+- **Fix: a placed order's picture dangled when the listing let go.**
+  `CartLine.image` and `OrderLine.image` snapshot the resolver's image; when
+  that is a CDN ref (`<kind>/<64 hex>`) nothing told the CDN a line held it, so
+  its collector could reap the media once the source released it. Both are now
+  `CdnRefField` (stapel-core 0.105) and each line claims its ref by
+  construction under the frozen keys `orders/cart_line/<id>` and
+  `orders/order_line/<id>`. A cart line holds the ref until it is deleted
+  (quantity 0, removal, clear, purge, checkout, merge drop); an order line
+  holds it for the life of the order. A URL snapshot is not a ref and claims
+  nothing. No write path used `QuerySet.update` on `image`; a bare update is now
+  refused (`UntrackedCdnRefWrite`).
+- **Migration `0005_cdn_ref_fields`**: two `AlterField`, no DDL (`sqlmigrate`
+  prints `-- (no-op)` on PostgreSQL 16; `max_length=500` already holds a ref,
+  so no column is widened).
+- **Floors**: `stapel-core>=0.105.0,<1.0`; test extra `stapel-cdn>=0.33.0,<1.0`;
+  `cdn_claim_proof = "require"` in the pytest config.
+- **Tests**: `tests/test_cdn_claims.py` proves survival at TTL + 1 h for cart
+  and order lines, release on remove/clear/purge/refreshed snapshot/order
+  delete, the merge path, the pinned keys and the refused bare update; all red
+  against 0.2.2.
+- `docs/errors.json` regenerated under stapel-core 0.105.0 (core's
+  `error.403.delegation_scope`).
+- **Upgrade (hosts running the CDN)**: pause the CDN sweep, deploy, run
+  `manage.py cdn_claims_sync --json`, run it again and check `added: 0`, verify
+  `manage.py cdn_sweep_unclaimed --dry-run --as-of +49h --json` lists none of
+  the refs your order lines hold, restore the sweep. Details in MODULE.md.
+
 ## [0.2.2] — 2026-11-20
 
 Patch. No migration. Requires stapel-core 0.99.3.
