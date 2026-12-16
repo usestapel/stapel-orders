@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from django.db import models
 from stapel_core.access import access
+from stapel_core.django.cdn import CdnClaim, CdnRefField
 
 from . import money
 
@@ -153,7 +154,7 @@ class CartLine(models.Model):
         help_text="ISO 4217 code of the snapshot price.",
     )
     line_total = _line_total_field()
-    image = models.CharField(
+    image = CdnRefField(
         max_length=URL_MAX_LENGTH, blank=True, default="",
         help_text="Snapshot image URL, empty when none.",
     )
@@ -173,6 +174,12 @@ class CartLine(models.Model):
     updated_at = models.DateTimeField(
         auto_now=True,
         help_text="Last change of quantity or snapshot.",
+    )
+
+    # Claim key `orders/cart_line/<id>` is frozen (a test pins it). The line claims its snapshot image until it is deleted (quantity 0, purge, checkout).
+    cdn_claim = CdnClaim(
+        service="orders", entity_type="cart_line",
+        proof="tests/test_cdn_claims.py::test_cart_line_image_survives_sweep",
     )
 
     class Meta:
@@ -307,7 +314,7 @@ class OrderLine(models.Model):
     quantity = models.PositiveIntegerField(help_text="Units ordered.")
     unit_price = _price_field()
     line_total = _line_total_field()
-    image = models.CharField(
+    image = CdnRefField(
         max_length=URL_MAX_LENGTH, blank=True, default="",
         help_text="Image URL frozen at checkout.",
     )
@@ -318,6 +325,12 @@ class OrderLine(models.Model):
     seller_id = models.CharField(
         max_length=SELLER_ID_MAX_LENGTH, blank=True, default="",
         help_text="Seller id frozen at checkout, empty when none.",
+    )
+
+    # Claim key `orders/order_line/<id>` is frozen (a test pins it). An order keeps what it shows: the line claims its image for the life of the order.
+    cdn_claim = CdnClaim(
+        service="orders", entity_type="order_line",
+        proof="tests/test_cdn_claims.py::test_order_line_image_survives_sweep",
     )
 
     class Meta:

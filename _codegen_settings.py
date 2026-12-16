@@ -47,6 +47,7 @@ def settings_kwargs(
     *,
     root_urlconf: str = "stapel_orders.tests.urls",
     contract: bool = False,
+    with_cdn: bool = False,
 ) -> dict:
     rest_framework = {
         "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
@@ -67,7 +68,7 @@ def settings_kwargs(
                 "rest_framework.renderers.BrowsableAPIRenderer",
             ],
         })
-    return dict(
+    kwargs = dict(
         SECRET_KEY="test-secret-key-not-for-production",
         INSTALLED_APPS=[
             "django.contrib.contenttypes",
@@ -113,6 +114,19 @@ def settings_kwargs(
         MIGRATION_MODULES=_migration_modules(),
         REST_FRAMEWORK=rest_framework,
     )
+    if with_cdn:
+        # The suite proves its media claims against the real CDN (stapel_cdn.testing);
+        # the contract emission stays {orders + core}.
+        import tempfile
+
+        kwargs["INSTALLED_APPS"] = [*kwargs["INSTALLED_APPS"], "stapel_cdn"]
+        # Passthrough storage: the proofs need the claim path, not libvips on the runner
+        kwargs["STAPEL_CDN"] = {
+            "ASSET_TYPES": ("listing",), "REQUIRE_DECODER": False, "ENABLED_SUBMODULES": (),
+        }
+        kwargs["MEDIA_ROOT"] = tempfile.mkdtemp(prefix="stapel_orders_media_")
+        kwargs["MIGRATION_MODULES"] = {**kwargs["MIGRATION_MODULES"], "cdn": None}
+    return kwargs
 
 
 #: Forced on drf-spectacular's singleton so a single-module instance derives
