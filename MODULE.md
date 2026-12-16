@@ -18,6 +18,17 @@
 - **Checkout seams** for commerce companions: `ADJUSTERS` (price
   adjustments snapshotted as `OrderAdjustment`) and `CHECKOUT_HOOKS`
   (reserve / commit / release, state in `CheckoutHookState`).
+- **Image claims** (since 0.3.0): `CartLine.image` and `OrderLine.image` are
+  `CdnRefField`s (stapel-core). A line snapshots the resolver's image; when
+  that is a CDN ref (`<kind>/<64 hex>`) the line claims it by construction —
+  key `orders/cart_line/<id>` and `orders/order_line/<id>` (frozen, a test pins
+  them). A URL snapshot is not a ref and claims nothing. A cart line holds its
+  ref until it is deleted (quantity 0, removal, clear, purge, checkout, merge
+  drop); an order line holds it for the life of the order, so a placed order
+  keeps its picture after the listing lets go. Without a CDN module installed
+  the claim is a no-op. Never write `image` with `QuerySet.update()` /
+  `bulk_update()` (core raises `UntrackedCdnRefWrite`); use
+  `stapel_core.django.cdn.claims.update`.
 
 ## Extension points (fork-free)
 
@@ -243,6 +254,33 @@ Multi-seller split (`seller_id` is captured per line), currencies with
 exponent ≠ 2. Stock, discounts, shipping and tax are companions behind the
 checkout seams, not code here.
 
+## Upgrading to 0.3.0 (image claims)
+
+0.2.x never claimed line images, so a CDN ref a line held was unknown to the
+CDN: once the source let go of it (a listing replaced or deleted), the sweep
+could reap it and the order's picture dangled. Migration `0005` re-types the
+two columns and runs no DDL (`sqlmigrate` is `-- (no-op)` on PostgreSQL;
+`max_length=500` already holds a ref). On a host that runs the CDN:
+
+1. Pause the CDN sweep (`sweep_unclaimed` task / beat entry).
+2. Deploy 0.3.0 (`stapel-core>=0.105.0`, `stapel-cdn>=0.33.0`) and migrate.
+3. `python manage.py cdn_claims_sync --json` — re-asserts every claim from the
+   rows (additive, idempotent).
+4. Run it a second time: it must report `added: 0`.
+5. Verify: `python manage.py cdn_sweep_unclaimed --dry-run --as-of +49h --json`
+   lists none of the refs your order lines hold.
+6. Restore the sweep.
+
+## Tests
+
+`tests/test_cdn_claims.py` runs the real CDN sweep a TTL plus an hour ahead
+(`stapel_cdn.testing.sweep_survival`) over cart lines (add, remove, clear,
+refreshed snapshot, purge, user merge) and order lines (checkout, order
+delete), and pins both claim keys. The suite installs `stapel_cdn` (test
+extra, passthrough storage) and `pyproject.toml` sets
+`cdn_claim_proof = "require"`: a whole run with an unproven claim model is red.
+The contract emission stays {orders + core}.
+
 ## Contract emission
 
 `make contract` emits `docs/{schema,flows,errors,capabilities}.json`,
@@ -266,6 +304,9 @@ pinned in `_codegen_settings.enum_name_overrides()`.
   `on_action` for one**: the schema registry is one per name and validates
   the emitter, so a consumer-side copy refuses the owner's payloads
   (`tests/test_fact_schemas.py`).
+- **Never write `CartLine.image` / `OrderLine.image` with `QuerySet.update()`
+  / `bulk_update()`**; the claim sees only `save()`, delete and `bulk_create`
+  (use `stapel_core.django.cdn.claims.update`).
 - **Never set `status`/`payment_status` directly**; go through
   `services.orders.transition` / the payment consumer.
 - **Don't bypass the settings namespace** with `os.getenv` at import time.

@@ -13,7 +13,7 @@ class FakeCatalog:
         self.fail = False
 
     def put(self, key, price="10.00", currency="USD", available=True,
-            max_quantity=None, title=None, seller_id="seller-1"):
+            max_quantity=None, title=None, seller_id="seller-1", image=None):
         self.items[str(key)] = {
             "title": title or f"Item {key}",
             "price": price,
@@ -21,7 +21,7 @@ class FakeCatalog:
             "available": available,
             "max_quantity": max_quantity,
             "seller_id": seller_id,
-            "image": f"https://cdn.example/{key}.jpg",
+            "image": image or f"https://cdn.example/{key}.jpg",
             "url": f"/items/{key}",
         }
         return self.items[str(key)]
