@@ -46,6 +46,11 @@ jobs:
       - name: Import check
         run: python -c "import stapel_orders; print('import OK')"
 
+      # stapel-cdn[images] (test extra) needs the libvips system library: the CDN
+      # re-encodes every upload with it, and the media-claim proofs upload.
+      - name: libvips for the test extra
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libvips-dev
+
       # The suite's dependencies are DECLARED, in the `test` extra, and CI
       # installs exactly that. A hand-typed list here is how three releases
       # shipped red in one night (2026-08-24): a test imported a sibling the
@@ -118,6 +123,11 @@ jobs:
           cache: pip
       - name: Install stapel-core from main
         run: pip install git+https://github.com/usestapel/stapel-core.git
+      # stapel-cdn[images] (test extra) needs the libvips system library: the CDN
+      # re-encodes every upload with it, and the media-claim proofs upload.
+      - name: libvips for the test extra
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libvips-dev
+
       - name: Install with the test extra
         run: pip install -e ".[test]"
       - name: Tests
