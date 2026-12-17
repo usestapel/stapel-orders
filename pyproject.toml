@@ -53,8 +53,10 @@ test = [
     # owner of payment.completed: tests/test_billing_seam.py walks orders'
     # payment paths under billing's real schema
     "stapel-billing>=0.24.1,<1",
-    # the media-claim proofs run the real CDN sweep (stapel_cdn.testing.sweep_survival)
-    "stapel-cdn>=0.33.0,<1.0",
+    # the media-claim proofs run the real CDN sweep (stapel_cdn.testing.sweep_survival);
+    # cdn >= 0.34 re-encodes every upload with libvips in a child process, so the
+    # image stack is part of the suite (system package: libvips, see ci.yml)
+    "stapel-cdn[images]>=0.33.0,<1.0",
 ]
 
 [tool.setuptools]
